@@ -1,0 +1,1 @@
+{"version":2,"violetApps":[{"asset":"lbtest-aarch64.elf","caps":["net"],"kind":"elf","line":"LaunchBay Violet pipeline test app.","name":"LB Test","repo":"agoura/violet-test-app","sha256":"0000000000000000000000000000000000000000000000000000000000000000","slug":"lbtest","tag":"v1.0.1","version":"1.0.1"}]}
