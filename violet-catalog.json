@@ -1,1 +1,1 @@
-{"version":2,"violetApps":[]}
+{"version":2,"violetApps":[{"slug":"launchbay","name":"LaunchBay Violet","repo":"agoura/launchbay-violet","version":"1.0.0","tag":"v1.0.0","kind":"image","asset":"qemu64.bin","sha256":"b84e420651b8e6ff95e11a8bc0741308019d44153c7de8564eb0868ca75c7bc8","line":"Our own VioletOS image \u2014 the fleet Store built in.","caps":[]}]}
