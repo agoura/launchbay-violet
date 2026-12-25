@@ -4,8 +4,58 @@ Base: VioletOS upstream commit `2c13a5b27a5038874d58c00db0a388712bdd1a63`
 Branch: `launchbay-violet` — `git diff 2c13a5b..HEAD` is the whole fork patch set.
 
 LaunchBay Violet is a fork of the stock Store (`apps/open/store`) that leads
-with our own fleet catalog. Presentation and catalog source only; the stock
-install machinery is reused untouched (see the machinery statement below).
+with our own fleet catalog. Presentation and catalog source, plus — since
+v1.0.1 — one deliberate routing change so the catalog tag binds which
+release installs (see the v1.0.1 section below). The stock install
+machinery itself is reused untouched (see the machinery statement below).
+
+## v1.0.1 — the catalog tag is binding (fork machinery change, with reason)
+
+In v1.0.0 the fleet install/update verified the catalog tag's asset
+digest (`check_pin`) but then installed through the stock
+newest-release selection (`install_from_github` / `update_from_github`
+with `selected: None`): whatever release was newest in the repo is what
+landed. Installing from the v1.0.0 test catalog landed v1.0.1, the row
+then read "Update to 1.0.0 available" forever, and no true version-step
+fleet update (older installed, newer pending) could ever be staged.
+The catalog pin was exact for integrity but advisory for *which binary
+lands* — wrong for a curated store, whose whole point is that the
+catalog decides the version.
+
+The fix is deliberately minimal and stays inside `fleet.rs`:
+`spawn_fleet_install` still runs `check_pin` first, then fetches the
+repo's versions through the stock `versions::fetch_versions` and picks
+the one the catalog tags with the new pure function
+`select_catalog_version` — matching on the tag, never on list position
+(`fetch_versions` returns newest first). The selected release must
+carry the asset the catalog names, and that asset's published digest
+must equal the catalog pin; a missing tag, a different asset, or a
+digest mismatch refuses the install with a named error before any
+download. The install itself then goes through the stock version-pinned
+entry point `github::spawn_version_install` (the same `selected:
+Version` path the stock versions browser uses), which re-resolves the
+tag's commit at install time and refuses if the tag has moved.
+`github.rs` and `github/versions.rs` are still untouched; the stock
+machinery is reused, only the fleet routing into it changed. Covered by
+the host test
+`catalog_selection_picks_the_catalog_tag_not_the_newest_release`
+(catalog tag v1.0.0 selected over a newer v1.0.1 listed first; wrong
+pin and unknown tag both refuse).
+
+One protection had to be re-stated on the fleet side, also found by
+this fix's emulator pass: on the unpinned path, the never-downgrade
+rule lives inside `select_release_asset`'s scan (it stops at the
+installed release's position in the release list). The pinned path
+bypasses that scan, and the first v1.0.1 build therefore *downgraded*
+an installed 1.0.1 to the catalog's 1.0.0 where v1.0.0 had kept 1.0.1 —
+the P-3 scenario caught it before ship. `fleet.rs` now applies the
+same floor in the same terms (`check_no_downgrade`): on an update, the
+catalog tag must sit at or above the installed tag (from the Store's
+own receipt, repo-matched) in the fetched release list, or the update
+refuses with the installed version kept; an installed tag absent from
+the list sets no floor, exactly as in stock. Covered by the host test
+`pinned_updates_never_downgrade_below_the_installed_release` and by
+the re-run P-3 emulator scenario.
 
 ## Why a public catalog copy exists
 
@@ -54,9 +104,13 @@ in it.
   reuse it without machinery changes; the fork-side pre-flight in
   `fleet.rs` reuses the stock JSON parser and the stock install entry
   points instead, duplicating only release-asset lookup by exact name.
-- `spawn_fleet_install`: pin check first, then the stock
-  `github::install_from_github` / `github::update_from_github` with the
-  package id pinned to the entry's slug.
+- `spawn_fleet_install`: pin check first, then (v1.0.1) the stock
+  version-pinned `github::spawn_version_install` with the `Version` the
+  catalog tags — selected by `select_catalog_version` — and the package
+  id pinned to the entry's slug. (In v1.0.0 this called the stock
+  `github::install_from_github` / `github::update_from_github` newest-
+  release selection instead; see the v1.0.1 section for why that was
+  wrong.)
 
 ### Changed: `apps/open/store/src/main.rs`
 - `mod fleet;` and the Store's fleet state (entries, load state, per-entry
@@ -112,5 +166,8 @@ No changes to `github.rs`, `github/versions.rs`, `catalogue.rs`,
 streaming, consent prompts, receipts, never-downgrade, and
 `begin/save_receipt` are reused exactly as stock, through the public
 `install_from_github` / `update_from_github` / `uninstall_app` /
-`spawn_uninstall` entry points. The only machinery-adjacent code is the
-fork-side pin pre-flight in `fleet.rs`, justified above.
+`spawn_uninstall` entry points — and, since v1.0.1, the stock
+version-pinned `spawn_version_install` entry point for fleet
+installs/updates. The only machinery-adjacent code is in `fleet.rs`:
+the pin pre-flight and the catalog-version selection, both justified
+above.
